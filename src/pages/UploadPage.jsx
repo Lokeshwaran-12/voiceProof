@@ -15,6 +15,52 @@ const LANG_OPTIONS = [
   { value: '',       label: 'Auto-detect',    note: 'Gemini detects language from audio' },
 ]
 
+const BATCH_STEPS = [
+  { key: 'audio_agent',   label: 'Audio agent analysis',  sub: 'Gemini identifies channels, dead air, turns' },
+  { key: 'transcribing',  label: 'Transcribing calls',    sub: 'Prisma STT — word-level speaker timestamps' },
+  { key: 'flow_meaning',  label: 'Flow & meaning check',  sub: 'Timing, entities, logic judge, compliance' },
+  { key: 'sound_scoring', label: 'Sound & scoring',       sub: 'Fragility probe, weighted score & feedback' },
+  { key: 'complete',      label: 'Complete',              sub: 'Results & CSV report ready' },
+]
+
+function getUnifiedBatchProgress(batchStatus, fallbackTotal = 1) {
+  if (!batchStatus) {
+    return { pct: 2, stepKey: 'audio_agent', subText: 'Starting batch analysis…', total: fallbackTotal, done: 0 }
+  }
+  const total = batchStatus.total || fallbackTotal || 1
+  const done  = batchStatus.done || 0
+  const fStats = batchStatus.file_statuses || []
+
+  if (batchStatus.status === 'done') {
+    return { pct: 100, stepKey: 'complete', subText: 'Redirecting to batch report…', total, done: total }
+  }
+
+  const avgPct = fStats.length > 0
+    ? Math.round(fStats.reduce((acc, fs) => acc + (fs.state === 'done' ? 100 : (fs.pct || 0)), 0) / fStats.length)
+    : (batchStatus.pct || 0)
+  const pct = Math.max(3, Math.min(97, avgPct))
+
+  const activeFile = fStats.find(fs => fs.state === 'processing')
+  const rawStep = activeFile?.step || ''
+
+  let stepKey = 'audio_agent'
+  if (pct >= 78 || ['Sound check', 'Scoring', 'Saving'].includes(rawStep) && done >= Math.floor(total / 2)) {
+    stepKey = 'sound_scoring'
+  } else if (pct >= 52 || ['Flow analysis', 'Meaning check'].includes(rawStep)) {
+    stepKey = 'flow_meaning'
+  } else if (pct >= 24 || ['Transcribing agent', 'Transcribing caller'].includes(rawStep)) {
+    stepKey = 'transcribing'
+  } else {
+    stepKey = 'audio_agent'
+  }
+
+  const subText = activeFile
+    ? `Call ${Math.min(done + 1, total)} of ${total} · ${rawStep || 'Processing'}`
+    : `${done} of ${total} calls analysed`
+
+  return { pct, stepKey, subText, total, done }
+}
+
 function FileZone({ label, accept, file, onFile, hint, multiple = false, onFiles }) {
   const [drag, setDrag] = useState(false)
   const ref = useRef()
@@ -262,8 +308,17 @@ export default function UploadPage() {
     fd.append('language', lang)   // '' = auto-detect per file
     try {
       const { data } = await api.post('/batch', fd)
-      // Navigate to dedicated batch page — URL is the only source of truth
-      navigate(`/batch/${data.batch_id}`)
+      setBatchId(data.batch_id)
+      setBatchStatus({
+        status: 'running',
+        total: data.total || audioFiles.length,
+        done: 0,
+        pct: 0,
+        rows: [],
+        file_statuses: audioFiles.map(f => ({ filename: f.name, state: 'waiting', step: 'Queued', pct: 0 })),
+      })
+      setState('batch_running')
+      startBatchPoll(data.batch_id)
     } catch (e) {
       setState('idle')
       setError(e.response?.data?.detail || 'Batch upload failed')
@@ -305,7 +360,7 @@ export default function UploadPage() {
         if (data.status === 'done') {
           clearInterval(pollRef.current)
           clearActiveJob(id)
-          setState('batch_done')
+          navigate(`/batch/${id}`)
         }
       } catch(e) {
         console.warn('[Batch poll]', e?.message || e)
@@ -421,127 +476,45 @@ export default function UploadPage() {
                 <ProgressTracker currentStep={step} progress={progress} />
               </motion.div>
 
-            /* Batch running or done */
+            /* Batch running — single unified progress card (matches SimulatorPage) */
             ) : (state === 'batch_running' || state === 'batch_done') && batchStatus ? (
-              <motion.div key="batch" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0 }}
-                className="card" style={{ padding: '20px 24px' }}>
+              (() => {
+                const bp = getUnifiedBatchProgress(batchStatus, audioFiles.length)
+                const langLabel = LANG_OPTIONS.find(l => l.value === lang)?.label || 'Auto-detect'
+                return (
+                  <motion.div key="batch" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0 }}
+                    className="card" style={{ padding: '20px 24px' }}>
 
-                {/* Header */}
-                <div style={{ marginBottom: 14, paddingBottom: 12, borderBottom: '1px solid var(--border)' }}>
-                  <div style={{ display:'flex', alignItems:'center', justifyContent:'space-between', marginBottom:8 }}>
-                    <div style={{ display:'flex', alignItems:'center', gap:8 }}>
-                      {state === 'batch_running' && <div style={{ width:7,height:7,borderRadius:'50%',background:'#7c3aed',animation:'pulseDot 1.4s ease infinite' }} />}
-                      {state === 'batch_done'    && <span style={{ fontSize:14 }}>✅</span>}
-                      <span style={{ fontSize:10,fontWeight:700,color:'#7c3aed',textTransform:'uppercase',letterSpacing:'.08em' }}>
-                        {state==='batch_done'
-                          ? `Batch complete — ${batchStatus.total} files`
-                          : `Analysing ${batchStatus.done}/${batchStatus.total} files…`}
-                      </span>
-                    </div>
-                    <div style={{ display:'flex', gap:6 }}>
-                      {state==='batch_done' && (
-                        <a href={`${import.meta.env.VITE_API_URL || 'http://localhost:8000'}/batch/${batchId}/csv`} target="_blank"
-                          style={{ fontSize:11,padding:'5px 12px',borderRadius:6,border:'1px solid #7c3aed',
-                            color:'#7c3aed',textDecoration:'none',fontWeight:600,background:'#fff' }}>
-                          ↓ Download CSV
-                        </a>
-                      )}
-                      <button onClick={resetBatch}
-                        style={{ fontSize:11,padding:'5px 12px',borderRadius:6,border:'1px solid var(--border)',
-                          background:'#fff',cursor:'pointer',color:'var(--muted)' }}>
-                        {state==='batch_done' ? 'New batch' : 'Cancel'}
-                      </button>
-                    </div>
-                  </div>
-
-                  {/* Progress bar — always shown */}
-                  <div style={{ height:6,background:'#f0ede8',borderRadius:3,overflow:'hidden',marginBottom:6 }}>
-                    <div style={{ height:'100%',background:'linear-gradient(90deg,#f97316,#7c3aed)',borderRadius:3,
-                      width:`${batchStatus.pct || 0}%`,transition:'width .8s ease' }} />
-                  </div>
-                  <p style={{ fontSize:11,color:'var(--muted)' }}>
-                    {state==='batch_done'
-                      ? `${batchStatus.rows?.filter(r=>r.Verdict==='PASS').length||0} PASS · ${batchStatus.rows?.filter(r=>r.Verdict==='BLOCK').length||0} BLOCK`
-                      : `2 files at a time · ${batchStatus.done} done · ~${Math.max(0,Math.round((batchStatus.total-batchStatus.done)*2))} min remaining`
-                    }
-                  </p>
-                </div>
-
-                {/* Per-file rows — live as each completes */}
-                <div style={{ display:'flex',flexDirection:'column',gap:5,maxHeight:340,overflowY:'auto' }}>
-                  {(batchStatus.rows || []).map((row,i) => (
-                    <motion.div key={row.Filename||i}
-                      initial={{ opacity:0, x:-8 }} animate={{ opacity:1, x:0 }}
-                      style={{ display:'flex',alignItems:'flex-start',gap:10,padding:'8px 10px',
-                        background: row.Verdict==='PASS'?'#f0fdf4':row.Verdict==='BLOCK'?'#fff1f2':'#faf9f7',
-                        borderRadius:8,fontSize:12 }}>
-                      <span style={{ fontWeight:700,minWidth:28,paddingTop:1,
-                        color: row.Verdict==='PASS'?'#16a34a':row.Verdict==='BLOCK'?'#dc2626':'#f97316' }}>
-                        {row.Score}
-                      </span>
-                      <div style={{ flex:1,minWidth:0 }}>
-                        <div style={{ overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap',
-                          color:'var(--ink)',fontWeight:500,marginBottom:2 }}>
-                          {row.Filename}
+                    <div style={{ marginBottom: 20, paddingBottom: 16, borderBottom: '1px solid var(--border)' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                          <motion.div animate={{ scale: [1, 1.3, 1] }} transition={{ repeat: Infinity, duration: 1.4 }}
+                            style={{ width: 7, height: 7, borderRadius: '50%', background: '#7c3aed' }} />
+                          <span style={{ fontSize: 10, fontWeight: 700, color: '#7c3aed', textTransform: 'uppercase', letterSpacing: '.08em' }}>
+                            Batch analysis running
+                          </span>
                         </div>
-                        {row.Feedback && (
-                          <div style={{ fontSize:11,color:'var(--muted)',lineHeight:1.4 }}>
-                            {row.Feedback.slice(0,100)}{row.Feedback.length>100?'…':''}
-                          </div>
-                        )}
+                        <button onClick={resetBatch}
+                          style={{ fontSize: 11, padding: '3px 10px', borderRadius: 6, border: '1px solid var(--border)',
+                            background: '#fff', cursor: 'pointer', color: 'var(--muted)' }}>
+                          Cancel
+                        </button>
                       </div>
-                      <span style={{ fontSize:10,fontWeight:700,padding:'2px 7px',borderRadius:4,flexShrink:0,
-                        background: row.Verdict==='PASS'?'#dcfce7':row.Verdict==='BLOCK'?'#fecdd3':'#fed7aa',
-                        color: row.Verdict==='PASS'?'#166534':row.Verdict==='BLOCK'?'#991b1b':'#92400e' }}>
-                        {row.Verdict}
-                      </span>
-                    </motion.div>
-                  ))}
-                  {/* Files currently processing — show step progress */}
-                  {state==='batch_running' && (batchStatus.file_statuses||[])
-                    .filter(fs => fs.state !== 'done')
-                    .map((fs, i) => (
-                    <div key={fs.filename||i} style={{ display:'flex',alignItems:'center',gap:10,
-                      padding:'8px 10px',background:'#faf9f7',borderRadius:8,fontSize:12 }}>
-                      <div style={{ width:14,height:14,flexShrink:0,
-                        border:`2px solid ${fs.state==='processing'?'#7c3aed':'#e5e7eb'}`,
-                        borderTopColor:fs.state==='processing'?'transparent':'#e5e7eb',
-                        borderRadius:'50%',
-                        animation:fs.state==='processing'?'spin 1s linear infinite':undefined }} />
-                      <div style={{ flex:1,minWidth:0 }}>
-                        <div style={{ overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap',
-                          color:'var(--ink)',fontWeight:500,marginBottom:2 }}>
-                          {fs.filename}
-                        </div>
-                        <div style={{ fontSize:11,color:'#7c3aed',fontWeight:500 }}>
-                          {fs.state==='processing'
-                            ? `Step: ${fs.step} (${fs.pct||0}%)`
-                            : 'Queued…'}
-                        </div>
-                        {/* Mini progress bar */}
-                        {fs.state==='processing' && (
-                          <div style={{ height:3,background:'#f0ede8',borderRadius:2,marginTop:4,overflow:'hidden' }}>
-                            <div style={{ height:'100%',background:'#7c3aed',borderRadius:2,
-                              width:`${fs.pct||0}%`,transition:'width .4s' }} />
-                          </div>
-                        )}
-                      </div>
-                      <span style={{ fontSize:10,color:'var(--muted)',flexShrink:0 }}>
-                        {fs.state==='processing'?'running':'waiting'}
-                      </span>
+                      <h3 className="serif" style={{ fontSize: 19, color: 'var(--ink)', marginBottom: 2 }}>
+                        {langLabel} · {bp.total} call{bp.total > 1 ? 's' : ''}
+                      </h3>
+                      <p style={{ fontSize: 12, color: 'var(--muted)' }}>Navigates automatically when complete.</p>
                     </div>
-                  ))}
 
-                  {state==='batch_running' && batchStatus.done < batchStatus.total
-                    && !(batchStatus.file_statuses||[]).some(fs=>fs.state==='processing') && (
-                    <div style={{ padding:'7px 10px',borderRadius:8,background:'#faf9f7',
-                      fontSize:12,color:'var(--muted)',display:'flex',alignItems:'center',gap:8 }}>
-                      <div style={{ width:10,height:10,border:'2px solid #7c3aed',borderTopColor:'transparent',borderRadius:'50%',animation:'spin 1s linear infinite' }} />
-                      Analysing {batchStatus.total - batchStatus.done} more file{batchStatus.total-batchStatus.done!==1?'s':''}…
-                    </div>
-                  )}
-                </div>
-              </motion.div>
+                    <ProgressTracker
+                      currentStep={bp.stepKey}
+                      progress={bp.pct}
+                      steps={BATCH_STEPS}
+                      activeSubOverride={bp.subText}
+                    />
+                  </motion.div>
+                )
+              })()
 
             ) : (
               <motion.div key="form" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0 }}

@@ -4,8 +4,7 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
-    "dev": "vite build",
-    "local": "vite",
+    "dev": "sh -c 'if [ -n \"$VERCEL\" ]; then vite build; else vite; fi'",
     "build": "vite build",
     "lint": "oxlint",
     "preview": "vite preview"
