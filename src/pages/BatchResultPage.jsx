@@ -33,11 +33,11 @@ function getUnifiedProgress(status) {
   const rawStep = activeFile?.step || ''
 
   let stepKey = 'audio_agent'
-  if (pct >= 78 || (['Sound check', 'Scoring', 'Saving'].includes(rawStep) && done >= Math.floor(total / 2))) {
+  if (pct >= 72 || ['Sound check', 'Scoring', 'Saving'].includes(rawStep)) {
     stepKey = 'sound_scoring'
-  } else if (pct >= 52 || ['Flow analysis', 'Meaning check'].includes(rawStep)) {
+  } else if (pct >= 48 || ['Flow analysis', 'Meaning check'].includes(rawStep)) {
     stepKey = 'flow_meaning'
-  } else if (pct >= 24 || ['Transcribing agent', 'Transcribing caller'].includes(rawStep)) {
+  } else if (pct >= 20 || ['Turn segmentation', 'Transcribing agent', 'Transcribing caller'].includes(rawStep)) {
     stepKey = 'transcribing'
   }
 
@@ -70,7 +70,7 @@ export default function BatchResultPage() {
       }
     }
     poll()
-    pollRef.current = setInterval(poll, 2000)
+    pollRef.current = setInterval(poll, 1000)
     return () => clearInterval(pollRef.current)
   }, [batchId])
 

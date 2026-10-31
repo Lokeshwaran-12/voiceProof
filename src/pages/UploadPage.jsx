@@ -44,11 +44,11 @@ function getUnifiedBatchProgress(batchStatus, fallbackTotal = 1) {
   const rawStep = activeFile?.step || ''
 
   let stepKey = 'audio_agent'
-  if (pct >= 78 || ['Sound check', 'Scoring', 'Saving'].includes(rawStep) && done >= Math.floor(total / 2)) {
+  if (pct >= 72 || ['Sound check', 'Scoring', 'Saving'].includes(rawStep)) {
     stepKey = 'sound_scoring'
-  } else if (pct >= 52 || ['Flow analysis', 'Meaning check'].includes(rawStep)) {
+  } else if (pct >= 48 || ['Flow analysis', 'Meaning check'].includes(rawStep)) {
     stepKey = 'flow_meaning'
-  } else if (pct >= 24 || ['Transcribing agent', 'Transcribing caller'].includes(rawStep)) {
+  } else if (pct >= 20 || ['Turn segmentation', 'Transcribing agent', 'Transcribing caller'].includes(rawStep)) {
     stepKey = 'transcribing'
   } else {
     stepKey = 'audio_agent'
@@ -346,13 +346,13 @@ export default function UploadPage() {
           setError(data.error || 'Analysis failed')
         }
       } catch {}
-    }, 2000)
+    }, 1000)
   }
 
   // ── Batch poll ────────────────────────────────────────────────────────────
   const startBatchPoll = (id) => {
     clearInterval(pollRef.current)
-    // Poll immediately first, then every 2s
+    // Poll immediately first, then every 1s
     const doPoll = async () => {
       try {
         const { data } = await api.get(`/batch/${id}/status`)
@@ -375,7 +375,7 @@ export default function UploadPage() {
       }
     }
     doPoll()   // immediate first poll
-    pollRef.current = setInterval(doPoll, 2000)
+    pollRef.current = setInterval(doPoll, 1000)
   }
 
   // Handle audio file selection (single or multiple)
