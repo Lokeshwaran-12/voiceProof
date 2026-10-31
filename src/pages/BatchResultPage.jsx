@@ -14,19 +14,6 @@ const BATCH_STEPS = [
   { key: 'complete',      label: 'Complete',              sub: 'Results & CSV report ready' },
 ]
 
-const SECTION_BG = [
-  { bg: '#f5f0ff', stripe: 'linear-gradient(160deg,#ede9fe 0%,#f5f0ff 40%,#fff 100%)', accent: '#7c3aed' },
-  { bg: '#fff8f0', stripe: 'linear-gradient(160deg,#ffedd5 0%,#fff8f0 40%,#fff 100%)', accent: '#f97316' },
-]
-
-const vColor = v => v === 'PASS' ? '#16a34a' : v === 'BLOCK' ? '#dc2626' : '#f97316'
-const vBg    = v => v === 'PASS' ? '#dcfce7' : v === 'BLOCK' ? '#fee2e2' : '#ffedd5'
-
-const up = (d = 0) => ({
-  hidden:  { opacity: 0, y: 40 },
-  visible: { opacity: 1, y: 0, transition: { duration: 0.65, delay: d, ease: [0.22, 1, 0.36, 1] } },
-})
-
 function getUnifiedProgress(status) {
   if (!status) return { pct: 2, stepKey: 'audio_agent', subText: 'Starting batch analysis…', total: 1, done: 0 }
   const total  = status.total || 1
@@ -34,7 +21,7 @@ function getUnifiedProgress(status) {
   const fStats = status.file_statuses || []
 
   if (status.status === 'done') {
-    return { pct: 100, stepKey: 'complete', subText: 'Complete', total, done: total }
+    return { pct: 100, stepKey: 'complete', subText: `All ${total} calls evaluated & exported to CSV`, total, done: total }
   }
 
   const avgPct = fStats.length > 0
@@ -55,7 +42,7 @@ function getUnifiedProgress(status) {
   }
 
   const subText = activeFile
-    ? `Call ${Math.min(done + 1, total)} of ${total} · ${rawStep || 'Processing'}`
+    ? `Call ${Math.min(done + 1, total)} of ${total} (${activeFile.filename}) · ${rawStep || 'Processing'}`
     : `${done} of ${total} calls analysed`
 
   return { pct, stepKey, subText, total, done }
@@ -111,426 +98,521 @@ export default function BatchResultPage() {
 
   const isDone     = status.status === 'done'
   const rows       = status.rows || []
-  const total      = status.total || rows.length || 0
+  const bp         = getUnifiedProgress(status)
+  const total      = bp.total
   const passCount  = rows.filter(r => r.Verdict === 'PASS').length
   const blockCount = rows.filter(r => r.Verdict === 'BLOCK').length
   const avgScore   = rows.length > 0
     ? Math.round(rows.reduce((sum, r) => sum + (Number(r.Score) || 0), 0) / rows.length)
     : 0
-  const allPass    = passCount === total && total > 0
 
-  /* ── If still running: show single unified progress card (matches SimulatorPage) ── */
-  if (!isDone) {
-    const bp = getUnifiedProgress(status)
-    return (
-      <div className="hero-warm" style={{ minHeight: 'calc(100vh - 57px)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '32px 24px' }}>
-        <motion.div
-          initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }}
-          className="card" style={{ width: '100%', maxWidth: 520, padding: '24px 28px' }}>
-          <div style={{ marginBottom: 20, paddingBottom: 16, borderBottom: '1px solid var(--border)' }}>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <motion.div animate={{ scale: [1, 1.3, 1] }} transition={{ repeat: Infinity, duration: 1.4 }}
-                  style={{ width: 7, height: 7, borderRadius: '50%', background: '#7c3aed' }} />
-                <span style={{ fontSize: 10, fontWeight: 700, color: '#7c3aed', textTransform: 'uppercase', letterSpacing: '.08em' }}>
-                  Batch analysis running
-                </span>
-              </div>
-              <button onClick={() => navigate('/')}
-                style={{ fontSize: 11, padding: '3px 10px', borderRadius: 6, border: '1px solid var(--border)',
-                  background: '#fff', cursor: 'pointer', color: 'var(--muted)' }}>
-                ← Back
-              </button>
+  const stepIdx = isDone
+    ? BATCH_STEPS.length
+    : Math.max(0, BATCH_STEPS.findIndex(s => s.key === bp.stepKey))
+
+  return (
+    <div style={{ background: '#faf8f5', minHeight: 'calc(100vh - 57px)', padding: '36px 4vw 72px' }}>
+      <div style={{ maxWidth: 1280, margin: '0 auto' }}>
+
+        {/* ══════════ TOP HEADER ══════════ */}
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', flexWrap: 'wrap', gap: 20, marginBottom: 24 }}>
+          <div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
+              <span style={{
+                width: 8, height: 8, borderRadius: '50%',
+                background: isDone ? '#7c3aed' : '#f97316',
+                animation: isDone ? 'none' : 'pulseDot 1.4s ease infinite',
+                display: 'inline-block',
+              }} />
+              <span style={{ fontSize: 11, fontWeight: 700, color: '#7c3aed', textTransform: 'uppercase', letterSpacing: '.1em' }}>
+                Parallel Batch Evaluation & CSV Report
+              </span>
             </div>
-            <h3 className="serif" style={{ fontSize: 20, color: 'var(--ink)', marginBottom: 2 }}>
-              Batch Analysis · {bp.total} call{bp.total !== 1 ? 's' : ''}
-            </h3>
-            <p style={{ fontSize: 12, color: 'var(--muted)' }}>Report & CSV will open automatically when complete.</p>
+            <h1 className="serif" style={{ fontSize: 'clamp(28px, 3.4vw, 44px)', lineHeight: 1.08, letterSpacing: '-.02em', color: '#111', marginBottom: 6 }}>
+              {isDone
+                ? `Batch Evaluation Complete (${total} recording${total !== 1 ? 's' : ''}).`
+                : `Evaluating ${bp.done} of ${total} recordings…`}
+            </h1>
+            <p style={{ fontSize: 14, color: '#6b7280', margin: 0 }}>
+              Evaluate every call in parallel across audio, logic, and compliance, and export detailed feedback straight to a single CSV.
+            </p>
           </div>
 
-          <ProgressTracker
-            currentStep={bp.stepKey}
-            progress={bp.pct}
-            steps={BATCH_STEPS}
-            activeSubOverride={bp.subText}
-          />
-        </motion.div>
-      </div>
-    )
-  }
-
-  /* ── Done: Full Batch Analysis Report & CSV Page ── */
-  return (
-    <div style={{ background: '#faf9f7', minHeight: 'calc(100vh - 57px)', paddingBottom: 80 }}>
-
-      {/* ══════════ HERO SECTION ══════════ */}
-      <div style={{ background: '#fff', borderBottom: '1px solid #f0ede8', padding: '56px 8vw 52px' }}>
-        <div style={{ maxWidth: 1100, margin: '0 auto', display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '5vw', alignItems: 'center' }}>
-
-          {/* LEFT */}
-          <motion.div variants={up(0)} initial="hidden" animate="visible">
-            <button onClick={() => navigate('/')}
-              style={{ fontSize: 12, color: '#9ca3af', background: 'none', border: 'none', cursor: 'pointer', padding: 0, marginBottom: 16, display: 'flex', alignItems: 'center', gap: 5 }}>
-              ← New batch analysis
+          {/* Right Pill Bar / Actions */}
+          <div style={{
+            display: 'inline-flex', alignItems: 'center', gap: 6,
+            background: '#13111c', padding: '6px 8px', borderRadius: 12,
+            boxShadow: '0 8px 24px rgba(19,17,28,0.12)',
+          }}>
+            <button
+              onClick={() => navigate('/')}
+              style={{
+                padding: '7px 14px', borderRadius: 8, border: 'none',
+                background: 'transparent', color: '#9ca3af', fontSize: 12, fontWeight: 500,
+                cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 6,
+              }}>
+              <span style={{ fontSize: 10, opacity: 0.7 }}>01</span> New Upload
             </button>
-
-            <div style={{ fontSize: 11, fontWeight: 700, color: '#7c3aed', textTransform: 'uppercase', letterSpacing: '.1em', marginBottom: 12 }}>
-              Batch Analysis Report · {total} call{total !== 1 ? 's' : ''}
+            <div style={{
+              padding: '7px 14px', borderRadius: 8,
+              background: !isDone ? '#6d28d9' : 'transparent',
+              color: !isDone ? '#fff' : '#9ca3af',
+              fontSize: 12, fontWeight: !isDone ? 600 : 500,
+              display: 'flex', alignItems: 'center', gap: 6,
+            }}>
+              <span style={{ fontSize: 10, opacity: 0.7 }}>02</span> Parallel Analysis
             </div>
-
-            <h1 className="serif" style={{ fontSize: 'clamp(32px, 4.2vw, 52px)', lineHeight: 1.08, letterSpacing: '-.02em', color: '#111', marginBottom: 16 }}>
-              {allPass ? 'Every call passed quality checks.' : `${passCount} of ${total} calls passed.`}
-            </h1>
-
-            <p style={{ fontSize: 14, color: '#6b7280', lineHeight: 1.7, maxWidth: 440, marginBottom: 28 }}>
-              Each recording was evaluated across Meaning, Flow, Sound, and Compliance. Review the per-call analysis below or download the consolidated CSV report.
-            </p>
-
-            {/* Primary CTA buttons */}
-            <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', marginBottom: 36 }}>
+            {isDone ? (
               <a
                 href={`${API}/batch/${batchId}/csv`}
                 target="_blank"
                 rel="noreferrer"
                 style={{
-                  padding: '11px 22px', borderRadius: 10, background: 'var(--ink)', color: '#fff',
-                  fontWeight: 600, fontSize: 13, textDecoration: 'none',
-                  display: 'inline-flex', alignItems: 'center', gap: 8,
-                  boxShadow: '0 4px 14px rgba(0,0,0,0.08)',
+                  padding: '7px 16px', borderRadius: 8,
+                  background: 'linear-gradient(135deg, #7c3aed, #6d28d9)',
+                  color: '#fff', fontSize: 12, fontWeight: 600, textDecoration: 'none',
+                  display: 'flex', alignItems: 'center', gap: 6,
+                  boxShadow: '0 2px 10px rgba(124,58,237,0.4)',
                 }}>
-                <span>↓</span> Download CSV Report
+                <span style={{ fontSize: 10, opacity: 0.85 }}>03</span> ↓ Download CSV Report
               </a>
-              <button
-                onClick={() => navigate('/')}
-                style={{
-                  padding: '11px 20px', borderRadius: 10, border: '1px solid var(--border)',
-                  background: '#fff', color: 'var(--ink)', fontWeight: 500, fontSize: 13, cursor: 'pointer',
-                }}>
-                Upload More Calls
-              </button>
-            </div>
-
-            {/* KPI Stats */}
-            <div style={{ display: 'flex', gap: 28, flexWrap: 'wrap' }}>
-              {[
-                { l: 'Avg audio score', v: avgScore },
-                { l: 'Passed',          v: passCount },
-                { l: 'Blocked',         v: blockCount },
-                { l: 'Total calls',     v: total },
-              ].map(({ l, v }) => (
-                <div key={l} style={{ borderLeft: '2px solid #e5e7eb', paddingLeft: 16 }}>
-                  <div className="serif" style={{ fontSize: 30, color: '#111', lineHeight: 1 }}>{v}</div>
-                  <div style={{ fontSize: 11, color: '#9ca3af', marginTop: 3 }}>{l}</div>
-                </div>
-              ))}
-            </div>
-          </motion.div>
-
-          {/* RIGHT — Call overview card */}
-          <motion.div
-            initial={{ opacity: 0, y: 32 }} animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.65, delay: 0.15, ease: [0.22, 1, 0.36, 1] }}>
-            <div style={{ background: '#faf9f7', borderRadius: 18, border: '1px solid #f0ede8', overflow: 'hidden' }}>
-              <div style={{ padding: '16px 20px', borderBottom: '1px solid #f0ede8', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <span style={{ fontSize: 12, fontWeight: 700, color: '#111' }}>Call overview</span>
-                <span style={{ fontSize: 11, color: '#9ca3af' }}>{rows.length} recordings evaluated</span>
+            ) : (
+              <div style={{
+                padding: '7px 14px', borderRadius: 8, color: '#6b7280',
+                fontSize: 12, fontWeight: 500, display: 'flex', alignItems: 'center', gap: 6,
+              }}>
+                <span style={{ fontSize: 10, opacity: 0.7 }}>03</span> CSV Report
               </div>
-
-              <div style={{ padding: '6px 0', maxHeight: 320, overflowY: 'auto' }}>
-                {rows.map((row, i) => {
-                  const score  = Number(row.Score) || 0
-                  const accent = SECTION_BG[i % 2].accent
-                  return (
-                    <div key={row.Filename || i} style={{
-                      display: 'flex', alignItems: 'center', gap: 12,
-                      padding: '10px 20px',
-                      borderBottom: i < rows.length - 1 ? '1px solid #f0ede8' : 'none',
-                    }}>
-                      <div style={{ width: 8, height: 8, borderRadius: '50%', background: vColor(row.Verdict), flexShrink: 0 }} />
-                      <span style={{
-                        fontSize: 13, fontWeight: 500, color: '#111', flex: 1,
-                        overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
-                      }} title={row.Filename}>
-                        {row.Filename}
-                      </span>
-                      <div style={{ width: 80, height: 4, background: '#e8e4de', borderRadius: 2, overflow: 'hidden', flexShrink: 0 }}>
-                        <motion.div
-                          initial={{ width: 0 }}
-                          animate={{ width: `${Math.min(100, Math.max(0, score))}%` }}
-                          transition={{ duration: 0.75, delay: 0.25 + i * 0.06, ease: 'easeOut' }}
-                          style={{ height: '100%', background: `linear-gradient(90deg,${accent},#f97316)`, borderRadius: 2 }}
-                        />
-                      </div>
-                      <span style={{ fontSize: 13, fontWeight: 700, color: vColor(row.Verdict), minWidth: 28, textAlign: 'right' }}>
-                        {row.Score}
-                      </span>
-                      <span style={{
-                        fontSize: 10, fontWeight: 700, padding: '2px 8px', borderRadius: 10,
-                        background: vBg(row.Verdict), color: vColor(row.Verdict),
-                      }}>
-                        {row.Verdict}
-                      </span>
-                    </div>
-                  )
-                })}
-              </div>
-
-              <div style={{ padding: '12px 20px', background: '#f0ede8', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                  <span style={{ fontSize: 13, color: '#6b7280' }}>↓</span>
-                  <span style={{ fontSize: 11, color: '#6b7280' }}>Scroll for per-call analysis & CSV table</span>
-                </div>
-                <a href={`${API}/batch/${batchId}/csv`} target="_blank" rel="noreferrer"
-                  style={{ fontSize: 11, fontWeight: 700, color: '#7c3aed', textDecoration: 'none' }}>
-                  Download CSV →
-                </a>
-              </div>
-            </div>
-          </motion.div>
-
+            )}
+          </div>
         </div>
-      </div>
 
-      {/* ══════════ PER-CALL REPORT SECTIONS ══════════ */}
-      {rows.map((row, i) => {
-        const theme      = SECTION_BG[i % 2]
-        const isPass     = row.Verdict === 'PASS'
-        const issuesList = (row['Key Issues'] && row['Key Issues'] !== 'None')
-          ? row['Key Issues'].split(';').map(s => s.trim()).filter(Boolean)
-          : []
-
-        return (
-          <div key={row.Filename || i} style={{
-            background: theme.stripe,
-            borderTop: '1px solid rgba(0,0,0,0.04)',
-            padding: '56px 8vw',
-            position: 'relative',
-            overflow: 'hidden',
+        {/* ══════════ ABOVE CSV: UNIFIED PROGRESS & SUMMARY CARD ══════════ */}
+        <motion.div
+          initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }}
+          className="card"
+          style={{
+            padding: '20px 24px', marginBottom: 24,
+            background: '#fff', borderRadius: 16, border: '1px solid #e5e2dc',
           }}>
-            {/* Ghost index */}
-            <div aria-hidden style={{
-              position: 'absolute', right: '4vw', top: '50%', transform: 'translateY(-50%)',
-              fontSize: '22vw', fontFamily: '"DM Serif Display",serif', fontWeight: 400,
-              color: 'rgba(0,0,0,0.03)', lineHeight: 1, pointerEvents: 'none', userSelect: 'none',
-            }}>
-              {i + 1}
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12, marginBottom: 12 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+              {isDone ? (
+                <div style={{
+                  width: 22, height: 22, borderRadius: '50%', background: '#16a34a',
+                  display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0,
+                }}>
+                  <svg width="10" height="10" viewBox="0 0 10 10">
+                    <path d="M1.5 5l2.5 2.5 4.5-4.5" stroke="white" strokeWidth="1.8" strokeLinecap="round" fill="none" />
+                  </svg>
+                </div>
+              ) : (
+                <div style={{
+                  width: 10, height: 10, borderRadius: '50%', background: '#7c3aed',
+                  animation: 'pulseDot 1.4s ease infinite',
+                }} />
+              )}
+              <div>
+                <div style={{ fontSize: 13, fontWeight: 700, color: '#111' }}>
+                  {isDone ? `Batch Analysis Progress — 100% Complete` : `Batch Analysis Progress — ${bp.pct}%`}
+                </div>
+                <div style={{ fontSize: 11, color: '#6b7280', marginTop: 1 }}>
+                  {bp.subText}
+                </div>
+              </div>
             </div>
 
-            <div style={{
-              display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '5vw',
-              maxWidth: 1100, margin: '0 auto', alignItems: 'center', position: 'relative', zIndex: 1,
-            }}>
-              {/* LEFT: Score + Supervisor Feedback */}
-              <motion.div variants={up(0)} initial="hidden" whileInView="visible" viewport={{ once: true, margin: '-40px' }}>
-                <div style={{ fontSize: 10, fontWeight: 700, color: theme.accent, textTransform: 'uppercase', letterSpacing: '.1em', marginBottom: 8 }}>
-                  Call {i + 1} of {rows.length} · {row.Language || 'Auto'} · {row['Time(s)'] ? `${row['Time(s)']}s` : ''}
-                </div>
-                <h2 className="serif" style={{
-                  fontSize: 'clamp(22px, 2.8vw, 34px)', lineHeight: 1.15,
-                  letterSpacing: '-.01em', color: '#111', marginBottom: 18,
-                  wordBreak: 'break-word',
-                }}>
-                  {row.Filename}
-                </h2>
-
-                <div style={{ display: 'flex', alignItems: 'center', gap: 16, marginBottom: 20 }}>
-                  <div style={{ display: 'flex', alignItems: 'baseline', gap: 4 }}>
-                    <span className="serif" style={{ fontSize: 52, color: vColor(row.Verdict), lineHeight: 1 }}>
-                      {row.Score}
-                    </span>
-                    <span style={{ fontSize: 13, color: '#9ca3af' }}>/100</span>
-                  </div>
-                  <span style={{
-                    fontSize: 11, fontWeight: 700, padding: '4px 12px', borderRadius: 20,
-                    background: vBg(row.Verdict), color: vColor(row.Verdict),
-                  }}>
-                    {row.Verdict}
-                  </span>
-                </div>
-
-                {row.Feedback && (
-                  <p style={{
-                    fontSize: 13, color: '#374151', lineHeight: 1.65,
-                    borderLeft: `3px solid ${theme.accent}`, paddingLeft: 14,
-                  }}>
-                    "{row.Feedback}"
-                  </p>
-                )}
-              </motion.div>
-
-              {/* RIGHT: Call details card */}
-              <motion.div
-                initial={{ opacity: 0, y: 30 }} whileInView={{ opacity: 1, y: 0 }}
-                viewport={{ once: true, margin: '-40px' }}
-                transition={{ duration: 0.6, delay: 0.1 }}>
-                <div style={{
-                  background: '#fff', borderRadius: 18,
-                  boxShadow: '0 14px 40px rgba(0,0,0,0.07)', overflow: 'hidden',
-                  border: '1px solid rgba(0,0,0,0.05)',
-                }}>
-                  <div style={{ height: 3, background: `linear-gradient(90deg,${theme.accent},${i % 2 === 0 ? '#f97316' : '#7c3aed'})` }} />
-                  <div style={{ padding: '20px 22px' }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
-                      <span style={{ fontSize: 12, fontWeight: 700, color: '#111' }}>Call Quality Breakdown</span>
-                      <span style={{
-                        fontSize: 10, fontWeight: 700, padding: '2px 8px', borderRadius: 6,
-                        background: row.Compliance === 'PASS' ? '#f0fdf4' : row.Compliance === 'FAIL' ? '#fff1f2' : '#faf9f7',
-                        color: row.Compliance === 'PASS' ? '#16a34a' : row.Compliance === 'FAIL' ? '#dc2626' : '#6b7280',
-                      }}>
-                        Compliance: {row.Compliance || 'OK'}
-                      </span>
-                    </div>
-
-                    {/* Key metrics grid */}
-                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, marginBottom: 16 }}>
-                      {[
-                        { label: 'Amounts Spoken', val: row['Amounts Found'] || '—' },
-                        { label: 'Call Outcome',   val: (row.Outcome || '—').replace(/_/g, ' ') },
-                        { label: 'Language',       val: row.Language || '—' },
-                        { label: 'Confidence',     val: row.Confidence || '—' },
-                      ].map(({ label, val }) => (
-                        <div key={label} style={{ padding: '10px 12px', background: '#faf9f7', borderRadius: 10, border: '1px solid #f0ede8' }}>
-                          <div style={{ fontSize: 10, fontWeight: 600, color: '#9ca3af', textTransform: 'uppercase', letterSpacing: '.04em', marginBottom: 3 }}>
-                            {label}
-                          </div>
-                          <div style={{ fontSize: 12, fontWeight: 600, color: '#111', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={String(val)}>
-                            {val}
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-
-                    {/* Key Issues */}
-                    <div>
-                      <div style={{ fontSize: 10, fontWeight: 700, color: '#9ca3af', textTransform: 'uppercase', letterSpacing: '.05em', marginBottom: 8 }}>
-                        Key Issues Detected
-                      </div>
-                      {issuesList.length > 0 ? (
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
-                          {issuesList.map((iss, idx) => (
-                            <div key={idx} style={{
-                              display: 'flex', alignItems: 'center', gap: 8,
-                              padding: '7px 10px', background: '#fff1f2', borderRadius: 8,
-                              border: '1px solid #fecdd3', fontSize: 12, color: '#991b1b', fontWeight: 500,
-                            }}>
-                              <span style={{ width: 6, height: 6, borderRadius: '50%', background: '#dc2626', flexShrink: 0 }} />
-                              <span>{iss}</span>
-                            </div>
-                          ))}
-                        </div>
-                      ) : (
-                        <div style={{
-                          padding: '9px 12px', background: '#f0fdf4', borderRadius: 8,
-                          border: '1px solid #bbf7d0', fontSize: 12, color: '#166534', fontWeight: 500,
-                        }}>
-                          ✓ No critical logic, flow, or compliance issues found.
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                </div>
-              </motion.div>
+            {/* Summary KPI badges */}
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+              <span style={{ fontSize: 11, fontWeight: 700, padding: '4px 10px', borderRadius: 6, background: '#f3f4f6', color: '#374151' }}>
+                {bp.done} / {total} Calls
+              </span>
+              <span style={{ fontSize: 11, fontWeight: 700, padding: '4px 10px', borderRadius: 6, background: '#f0fdf4', color: '#16a34a', border: '1px solid #bbf7d0' }}>
+                {passCount} PASS
+              </span>
+              <span style={{ fontSize: 11, fontWeight: 700, padding: '4px 10px', borderRadius: 6, background: '#fff1f2', color: '#dc2626', border: '1px solid #fecdd3' }}>
+                {blockCount} BLOCK
+              </span>
+              {rows.length > 0 && (
+                <span style={{ fontSize: 11, fontWeight: 700, padding: '4px 10px', borderRadius: 6, background: '#faf5ff', color: '#7c3aed', border: '1px solid #e9d5ff' }}>
+                  Avg Score: {avgScore}/100
+                </span>
+              )}
             </div>
           </div>
-        )
-      })}
 
-      {/* ══════════ CSV REPORT TABLE SECTION ══════════ */}
-      {rows.length > 0 && (
-        <div style={{ maxWidth: 1100, margin: '48px auto 0', padding: '0 8vw' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16, flexWrap: 'wrap', gap: 12 }}>
-            <div>
-              <div style={{ fontSize: 10, fontWeight: 700, color: '#7c3aed', textTransform: 'uppercase', letterSpacing: '.08em', marginBottom: 4 }}>
-                Spreadsheet Export
+          {/* Unified smooth progress bar */}
+          <div style={{ height: 6, background: '#f0ede8', borderRadius: 3, overflow: 'hidden', marginBottom: 16 }}>
+            <motion.div
+              animate={{ width: `${bp.pct}%` }}
+              transition={{ duration: 0.6 }}
+              style={{
+                height: '100%',
+                background: isDone ? 'linear-gradient(90deg, #16a34a, #7c3aed)' : 'linear-gradient(90deg, #f97316, #7c3aed)',
+                borderRadius: 3,
+              }}
+            />
+          </div>
+
+          {/* Unified 5-step horizontal pipeline progress strip */}
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: 10 }}>
+            {BATCH_STEPS.map((st, i) => {
+              const done   = isDone || i < stepIdx
+              const active = !isDone && i === stepIdx
+              return (
+                <div key={st.key} style={{
+                  display: 'flex', alignItems: 'center', gap: 8,
+                  padding: '8px 10px', borderRadius: 8,
+                  background: active ? '#faf5ff' : done ? '#f9f8f6' : '#fcfbf9',
+                  border: active ? '1px solid #d8b4fe' : done ? '1px solid #e5e2dc' : '1px solid #f0ede8',
+                  opacity: (!done && !active) ? 0.45 : 1,
+                }}>
+                  <div style={{
+                    width: 18, height: 18, borderRadius: '50%', flexShrink: 0,
+                    display: 'flex', alignItems: 'center', justifyContent: 'center',
+                    background: done ? '#111827' : active ? '#7c3aed' : '#e5e7eb',
+                  }}>
+                    {done ? (
+                      <svg width="8" height="8" viewBox="0 0 10 10">
+                        <path d="M1.5 5l2.5 2.5 4.5-4.5" stroke="white" strokeWidth="1.8" strokeLinecap="round" fill="none" />
+                      </svg>
+                    ) : active ? (
+                      <div style={{ width: 5, height: 5, borderRadius: '50%', background: '#fff' }} />
+                    ) : (
+                      <span style={{ fontSize: 8, fontWeight: 700, color: '#6b7280' }}>{i + 1}</span>
+                    )}
+                  </div>
+                  <div style={{ minWidth: 0 }}>
+                    <div style={{
+                      fontSize: 11, fontWeight: active ? 700 : 600,
+                      color: active ? '#5b21b6' : done ? '#111827' : '#6b7280',
+                      whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
+                    }}>
+                      {st.label}
+                    </div>
+                  </div>
+                </div>
+              )
+            })}
+          </div>
+        </motion.div>
+
+        {/* ══════════ CSV REPORT WINDOW (MATCHING SCREENSHOT) ══════════ */}
+        <motion.div
+          initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.08 }}
+          style={{
+            borderRadius: 16,
+            overflow: 'hidden',
+            border: '1px solid #1e1b2e',
+            boxShadow: '0 20px 50px rgba(19, 17, 28, 0.12)',
+            background: '#fff',
+          }}>
+
+          {/* Dark macOS Window Header */}
+          <div style={{
+            background: '#13111c',
+            padding: '12px 20px',
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            flexWrap: 'wrap',
+            gap: 12,
+          }}>
+            {/* Left: Traffic lights + filename pill */}
+            <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
+                <span style={{ width: 11, height: 11, borderRadius: '50%', background: '#ff5f56', display: 'inline-block' }} />
+                <span style={{ width: 11, height: 11, borderRadius: '50%', background: '#ffbd2e', display: 'inline-block' }} />
+                <span style={{ width: 11, height: 11, borderRadius: '50%', background: '#27c93f', display: 'inline-block' }} />
               </div>
-              <h2 className="serif" style={{ fontSize: 24, color: 'var(--ink)' }}>
-                CSV Report Preview ({rows.length} rows)
-              </h2>
+
+              <div style={{
+                display: 'inline-flex', alignItems: 'center', gap: 8,
+                background: '#1f1c2e', border: '1px solid #2e2942',
+                padding: '5px 12px', borderRadius: 8,
+                fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
+                fontSize: 12, color: '#e5e7eb', fontWeight: 500,
+              }}>
+                <span style={{ fontSize: 13 }}>📊</span>
+                <span>voiceproof_batch_{batchId}.csv</span>
+              </div>
             </div>
+
+            {/* Right: Metadata badges + Download button */}
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+              <span style={{
+                fontSize: 10, fontWeight: 700, letterSpacing: '.06em', textTransform: 'uppercase',
+                padding: '4px 10px', borderRadius: 6,
+                background: 'rgba(124, 58, 237, 0.18)', border: '1px solid rgba(124, 58, 237, 0.45)',
+                color: '#c4b5fd', fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
+              }}>
+                11 COLUMNS EXPORTED
+              </span>
+
+              {blockCount > 0 ? (
+                <span style={{
+                  fontSize: 10, fontWeight: 700, letterSpacing: '.06em', textTransform: 'uppercase',
+                  padding: '4px 10px', borderRadius: 6,
+                  background: 'rgba(220, 38, 38, 0.18)', border: '1px solid rgba(220, 38, 38, 0.45)',
+                  color: '#fca5a5', fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
+                }}>
+                  {blockCount} FAILED (BLOCK) CALL{blockCount !== 1 ? 'S' : ''} HIGHLIGHTED WITH ROOT-CAUSE FEEDBACK
+                </span>
+              ) : (
+                <span style={{
+                  fontSize: 10, fontWeight: 700, letterSpacing: '.06em', textTransform: 'uppercase',
+                  padding: '4px 10px', borderRadius: 6,
+                  background: 'rgba(22, 163, 74, 0.18)', border: '1px solid rgba(22, 163, 74, 0.45)',
+                  color: '#86efac', fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
+                }}>
+                  ALL CALLS PASSED QUALITY THRESHOLD
+                </span>
+              )}
+
+              {isDone && (
+                <a
+                  href={`${API}/batch/${batchId}/csv`}
+                  target="_blank"
+                  rel="noreferrer"
+                  style={{
+                    fontSize: 11, fontWeight: 700, padding: '5px 12px', borderRadius: 6,
+                    background: '#7c3aed', color: '#fff', textDecoration: 'none',
+                  }}>
+                  ↓ Export CSV
+                </a>
+              )}
+            </div>
+          </div>
+
+          {/* Table Content */}
+          <div style={{ overflowX: 'auto' }}>
+            <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left' }}>
+              <thead>
+                <tr style={{
+                  background: '#f8f7f4',
+                  borderBottom: '1px solid #e5e2dc',
+                  fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
+                  fontSize: 10,
+                  fontWeight: 700,
+                  color: '#6b7280',
+                  letterSpacing: '.08em',
+                  textTransform: 'uppercase',
+                }}>
+                  <th style={{ padding: '12px 18px', whiteSpace: 'nowrap' }}>Filename</th>
+                  <th style={{ padding: '12px 14px', whiteSpace: 'nowrap', textAlign: 'center' }}>Score</th>
+                  <th style={{ padding: '12px 14px', whiteSpace: 'nowrap', textAlign: 'center' }}>Verdict</th>
+                  <th style={{ padding: '12px 18px', minWidth: 340 }}>Detailed AI Feedback (Audio + Logic + Entity Synthesis)</th>
+                  <th style={{ padding: '12px 16px', minWidth: 180 }}>Key Issues</th>
+                  <th style={{ padding: '12px 14px', whiteSpace: 'nowrap', textAlign: 'center' }}>Compliance</th>
+                  <th style={{ padding: '12px 16px', whiteSpace: 'nowrap' }}>Amounts Found</th>
+                  <th style={{ padding: '12px 18px', whiteSpace: 'nowrap' }}>Lang / Time</th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.length === 0 ? (
+                  <tr>
+                    <td colSpan={8} style={{ padding: '48px 24px', textAlign: 'center', color: '#6b7280', fontSize: 13 }}>
+                      Analysing audio files… rows will populate here as calls complete.
+                    </td>
+                  </tr>
+                ) : (
+                  rows.map((row, i) => {
+                    const isPass = row.Verdict === 'PASS'
+                    const isBlock = row.Verdict === 'BLOCK'
+                    const rawIssues = (row['Key Issues'] && row['Key Issues'] !== 'None')
+                      ? row['Key Issues'].split(';').map(s => s.trim()).filter(Boolean)
+                      : []
+
+                    return (
+                      <tr key={row.Filename || i} style={{
+                        background: isBlock ? '#fff8f9' : '#ffffff',
+                        borderBottom: '1px solid #ece9e2',
+                        verticalAlign: 'middle',
+                      }}>
+                        {/* 1. FILENAME */}
+                        <td style={{ padding: '16px 18px', maxWidth: 210 }}>
+                          <div style={{
+                            fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
+                            fontSize: 12, fontWeight: 700, color: '#111827',
+                            overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
+                            marginBottom: 3,
+                          }} title={row.Filename}>
+                            {row.Filename}
+                          </div>
+                          <div style={{
+                            fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
+                            fontSize: 10, color: '#9ca3af',
+                          }}>
+                            batch_{batchId} · #{i + 1}
+                          </div>
+                        </td>
+
+                        {/* 2. SCORE */}
+                        <td style={{ padding: '16px 14px', textAlign: 'center', whiteSpace: 'nowrap' }}>
+                          <span className="serif" style={{
+                            fontSize: 22, fontWeight: 700,
+                            color: isPass ? '#16a34a' : isBlock ? '#dc2626' : '#f97316',
+                          }}>
+                            {row.Score}
+                          </span>
+                        </td>
+
+                        {/* 3. VERDICT */}
+                        <td style={{ padding: '16px 14px', textAlign: 'center', whiteSpace: 'nowrap' }}>
+                          <span style={{
+                            display: 'inline-block',
+                            padding: '3px 10px',
+                            borderRadius: 6,
+                            fontSize: 10,
+                            fontWeight: 700,
+                            letterSpacing: '.04em',
+                            fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
+                            background: isPass ? '#f0fdf4' : isBlock ? '#fff1f2' : '#fff7ed',
+                            color: isPass ? '#16a34a' : isBlock ? '#dc2626' : '#ea580c',
+                            border: isPass ? '1px solid #bbf7d0' : isBlock ? '1px solid #fecdd3' : '1px solid #fed7aa',
+                          }}>
+                            {row.Verdict}
+                          </span>
+                        </td>
+
+                        {/* 4. DETAILED AI FEEDBACK (Plain text — no word highlights) */}
+                        <td style={{
+                          padding: '16px 18px',
+                          fontSize: 13,
+                          lineHeight: 1.6,
+                          color: '#1f2937',
+                          maxWidth: 460,
+                        }}>
+                          {row.Feedback || '—'}
+                        </td>
+
+                        {/* 5. KEY ISSUES */}
+                        <td style={{ padding: '16px 16px', maxWidth: 230 }}>
+                          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5 }}>
+                            {rawIssues.length > 0 ? (
+                              rawIssues.map((iss, idx) => (
+                                <span key={idx} style={{
+                                  fontSize: 10,
+                                  fontWeight: 600,
+                                  padding: '3px 8px',
+                                  borderRadius: 5,
+                                  fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
+                                  background: isBlock ? '#fff1f2' : '#fef3c7',
+                                  color: isBlock ? '#dc2626' : '#b45309',
+                                  border: isBlock ? '1px solid #fecdd3' : '1px solid #fde68a',
+                                }}>
+                                  {iss}
+                                </span>
+                              ))
+                            ) : (
+                              <span style={{
+                                fontSize: 10,
+                                fontWeight: 600,
+                                padding: '3px 8px',
+                                borderRadius: 5,
+                                fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
+                                background: '#f0fdf4',
+                                color: '#16a34a',
+                                border: '1px solid #bbf7d0',
+                              }}>
+                                No Issues
+                              </span>
+                            )}
+                          </div>
+                        </td>
+
+                        {/* 6. COMPLIANCE */}
+                        <td style={{ padding: '16px 14px', textAlign: 'center', whiteSpace: 'nowrap' }}>
+                          <span style={{
+                            display: 'inline-block',
+                            padding: '3px 9px',
+                            borderRadius: 5,
+                            fontSize: 10,
+                            fontWeight: 700,
+                            fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
+                            background: row.Compliance === 'PASS' ? '#f0fdf4' : row.Compliance === 'FAIL' ? '#fff1f2' : '#f3f4f6',
+                            color: row.Compliance === 'PASS' ? '#16a34a' : row.Compliance === 'FAIL' ? '#dc2626' : '#4b5563',
+                            border: row.Compliance === 'PASS' ? '1px solid #bbf7d0' : row.Compliance === 'FAIL' ? '1px solid #fecdd3' : '1px solid #e5e7eb',
+                          }}>
+                            {row.Compliance || 'PASS'}
+                          </span>
+                        </td>
+
+                        {/* 7. AMOUNTS FOUND */}
+                        <td style={{
+                          padding: '16px 16px',
+                          fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
+                          fontSize: 12,
+                          fontWeight: 700,
+                          color: '#111827',
+                          whiteSpace: 'nowrap',
+                        }}>
+                          {row['Amounts Found'] || '—'}
+                        </td>
+
+                        {/* 8. LANG / TIME */}
+                        <td style={{
+                          padding: '16px 18px',
+                          fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
+                          fontSize: 11,
+                          lineHeight: 1.45,
+                          color: '#4b5563',
+                          whiteSpace: 'nowrap',
+                        }}>
+                          <div>{row.Language || 'auto'} · {row.Confidence || 'High'}</div>
+                          <div style={{ color: '#6b7280' }}>{row['Time(s)'] ?? 0}s</div>
+                          <div style={{ color: '#6b7280', textTransform: 'capitalize' }}>
+                            {(row.Outcome || 'completed').replace(/_/g, ' ')}
+                          </div>
+                        </td>
+                      </tr>
+                    )
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
+
+          {/* Bottom Export Footer Bar (Matches screenshot) */}
+          <div style={{
+            background: '#faf8f5',
+            borderTop: '1px solid #e5e2dc',
+            padding: '12px 20px',
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            flexWrap: 'wrap',
+            gap: 12,
+            fontSize: 11,
+          }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+              <span style={{
+                padding: '3px 10px', borderRadius: 6,
+                background: '#f3e8ff', color: '#7c3aed',
+                fontWeight: 700, fontSize: 10, letterSpacing: '.05em',
+                fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
+              }}>
+                ✓ EXPORT READY · UTF-8 CSV
+              </span>
+              <span style={{ color: '#4b5563', fontWeight: 500 }}>
+                <strong style={{ color: '#111827' }}>Columns:</strong> Filename · Score · Verdict · Feedback · Key Issues · Compliance · Amounts Found · Language · Outcome · Confidence · Time(s)
+              </span>
+            </div>
+
             <a
               href={`${API}/batch/${batchId}/csv`}
               target="_blank"
               rel="noreferrer"
               style={{
-                padding: '10px 20px', borderRadius: 10, background: '#7c3aed', color: '#fff',
-                fontWeight: 600, fontSize: 13, textDecoration: 'none',
-                display: 'inline-flex', alignItems: 'center', gap: 8,
+                color: '#7c3aed', fontWeight: 700, textDecoration: 'none',
+                display: 'inline-flex', alignItems: 'center', gap: 4,
               }}>
-              ↓ Download CSV File
+              {rows.length} rows exported · {blockCount} failed calls flagged — Download CSV →
             </a>
           </div>
+        </motion.div>
 
-          <div className="card" style={{ overflow: 'auto' }}>
-            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
-              <thead>
-                <tr style={{ background: '#faf9f7', borderBottom: '2px solid var(--border)' }}>
-                  {['File', 'Score', 'Verdict', 'Supervisor Feedback', 'Key Issues', 'Compliance', 'Amounts', 'Time'].map(h => (
-                    <th key={h} style={{
-                      padding: '12px 14px', textAlign: 'left', fontSize: 11,
-                      fontWeight: 700, color: 'var(--muted)', textTransform: 'uppercase',
-                      letterSpacing: '.05em', whiteSpace: h === 'Supervisor Feedback' ? 'normal' : 'nowrap',
-                      minWidth: h === 'Supervisor Feedback' ? 260 : 'auto',
-                    }}>
-                      {h}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((row, i) => (
-                  <tr key={i} style={{
-                    borderBottom: '1px solid var(--border)',
-                    background: i % 2 === 0 ? '#fff' : '#faf9f7',
-                    verticalAlign: 'top',
-                  }}>
-                    <td style={{
-                      padding: '12px 14px', fontWeight: 600, maxWidth: 180,
-                      overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
-                    }} title={row.Filename}>
-                      {row.Filename}
-                    </td>
-                    <td style={{ padding: '12px 14px', fontWeight: 700, color: vColor(row.Verdict), whiteSpace: 'nowrap' }}>
-                      {row.Score}
-                    </td>
-                    <td style={{ padding: '12px 14px', whiteSpace: 'nowrap' }}>
-                      <span style={{
-                        padding: '3px 10px', borderRadius: 6, fontSize: 11, fontWeight: 700,
-                        background: vBg(row.Verdict), color: vColor(row.Verdict),
-                      }}>
-                        {row.Verdict}
-                      </span>
-                    </td>
-                    <td style={{ padding: '12px 14px', fontSize: 12, lineHeight: 1.55, color: 'var(--ink)', maxWidth: 360 }}>
-                      {row.Feedback || '—'}
-                    </td>
-                    <td style={{
-                      padding: '12px 14px', fontSize: 12, maxWidth: 200,
-                      color: row['Key Issues'] === 'None' ? 'var(--muted)' : '#dc2626',
-                    }}>
-                      {row['Key Issues'] || '—'}
-                    </td>
-                    <td style={{ padding: '12px 14px', whiteSpace: 'nowrap' }}>
-                      <span style={{
-                        fontSize: 11, fontWeight: 700, padding: '2px 8px', borderRadius: 4,
-                        background: row.Compliance === 'PASS' ? '#f0fdf4' : row.Compliance === 'FAIL' ? '#fff1f2' : '#faf9f7',
-                        color: row.Compliance === 'PASS' ? '#16a34a' : row.Compliance === 'FAIL' ? '#dc2626' : 'var(--muted)',
-                      }}>
-                        {row.Compliance}
-                      </span>
-                    </td>
-                    <td style={{ padding: '12px 14px', color: 'var(--muted)', fontSize: 12, whiteSpace: 'nowrap' }}>
-                      {row['Amounts Found'] || '—'}
-                    </td>
-                    <td style={{ padding: '12px 14px', color: 'var(--muted)', fontSize: 12, whiteSpace: 'nowrap' }}>
-                      {row['Time(s)']}s
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      )}
+      </div>
     </div>
   )
 }
