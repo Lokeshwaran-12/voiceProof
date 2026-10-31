@@ -25,7 +25,6 @@ export default function Navbar() {
       <div className="flex items-center gap-8 text-sm" style={{ color: 'var(--muted)' }}>
         <Link to="/"          className={`hover:text-ink transition-colors ${pathname === '/' ? 'text-ink font-medium' : ''}`}        style={{ color: pathname==='/' ? 'var(--ink)' : undefined }}>Analyze</Link>
         <Link to="/simulate"  className={`hover:text-ink transition-colors ${pathname.startsWith('/simulate') ? 'font-medium' : ''}`} style={{ color: pathname.startsWith('/simulate') ? 'var(--ink)' : undefined }}>Simulate</Link>
-        <Link to="/eval" className={`hover:text-ink transition-colors ${pathname === '/eval' ? 'font-medium' : ''}`} style={{ color: pathname==='/eval' ? 'var(--ink)' : undefined }}>Evaluation</Link>
       </div>
 
       {/* CTA */}
