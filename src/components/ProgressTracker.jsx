@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { motion } from 'framer-motion'
 
 const STEPS = [
-  { key: 'split_channels',    label: 'Audio agent analysis',    sub: 'Gemini identifies channels, dead air, turns' },
+  { key: 'split_channels',    label: 'Audio agent analysis',    sub: 'Identifies channels, dead air, turns' },
   { key: 'vad_and_turns',     label: 'Turn segmentation',       sub: 'Building speaker timeline' },
   { key: 'transcribe_agent',  label: 'Transcribing agent',      sub: 'Prisma STT — word-level timestamps' },
   { key: 'transcribe_caller', label: 'Transcribing caller',     sub: 'Prisma STT — caller channel' },

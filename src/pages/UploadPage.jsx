@@ -6,7 +6,7 @@ import { api, useJobs, setActiveJob, clearActiveJob, getActiveJobs } from '../ho
 
 // Supported languages: Tamil, Hindi, Kannada, English only.
 // Each has a dedicated language profile with specific prompts, rules and STT model.
-// Auto-detect uses Gemini Audio Agent to identify the language from audio.
+// Auto-detect uses Audio Agent to identify the language from audio.
 const LANG_OPTIONS = [
   { value: 'ta-en',  label: 'Tamil',          note: 'ta-IN model — ஆமாம், சொல்லுங்க' },
   { value: 'hi-en',  label: 'Hindi',          note: 'hi-IN model — haan, ji, boliye' },
