@@ -12,11 +12,11 @@ const LANG_OPTIONS = [
   { value: 'hi-en',  label: 'Hindi',          note: 'hi-IN model — haan, ji, boliye' },
   { value: 'kn-en',  label: 'Kannada',        note: 'kn-IN model — houdhu, sari' },
   { value: 'en-IN',  label: 'English',        note: 'en-IN model — yes, okay, sure' },
-  { value: '',       label: 'Auto-detect',    note: 'Gemini detects language from audio' },
+  { value: '',       label: 'Auto-detect',    note: 'detects language from audio' },
 ]
 
 const BATCH_STEPS = [
-  { key: 'audio_agent',   label: 'Audio agent analysis',  sub: 'Gemini identifies channels, dead air, turns' },
+  { key: 'audio_agent',   label: 'Audio agent analysis',  sub: 'identifies channels, dead air, turns' },
   { key: 'transcribing',  label: 'Transcribing calls',    sub: 'Prisma STT — word-level speaker timestamps' },
   { key: 'flow_meaning',  label: 'Flow & meaning check',  sub: 'Timing, entities, logic judge, compliance' },
   { key: 'sound_scoring', label: 'Sound & scoring',       sub: 'Fragility probe, weighted score & feedback' },

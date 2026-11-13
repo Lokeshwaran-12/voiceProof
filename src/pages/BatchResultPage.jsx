@@ -7,7 +7,7 @@ import { api } from '../hooks/useJob'
 const API = import.meta.env.VITE_API_URL || 'http://localhost:8000'
 
 const BATCH_STEPS = [
-  { key: 'audio_agent',   label: 'Audio agent analysis',  sub: 'Gemini identifies channels, dead air, turns' },
+  { key: 'audio_agent',   label: 'Audio agent analysis',  sub: 'identifies channels, dead air, turns' },
   { key: 'transcribing',  label: 'Transcribing calls',    sub: 'Prisma STT — word-level speaker timestamps' },
   { key: 'flow_meaning',  label: 'Flow & meaning check',  sub: 'Timing, entities, logic judge, compliance' },
   { key: 'sound_scoring', label: 'Sound & scoring',       sub: 'Fragility probe, weighted score & feedback' },

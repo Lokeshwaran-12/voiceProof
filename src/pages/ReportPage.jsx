@@ -779,7 +779,7 @@ function SoundTab({ r }) {
 
       {/* Pronunciation */}
       <div className="card" style={{ padding: 24 }}>
-        <h4 style={{ fontSize: 12, fontWeight: 600, color:'var(--muted)', textTransform:'uppercase', letterSpacing:'.06em', marginBottom: 16 }}>Pronunciation & Speech Quality (Gemini)</h4>
+        <h4 style={{ fontSize: 12, fontWeight: 600, color:'var(--muted)', textTransform:'uppercase', letterSpacing:'.06em', marginBottom: 16 }}>Pronunciation & Speech Quality</h4>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 12, marginBottom: 20 }}>
           {[['Clarity', pron.overall_clarity], ['Pace', pron.speaking_pace], ['Numbers', pron.number_reading_style], ['Dates', pron.date_reading_style]].map(([k,v]) => (
             <div key={k} style={{ padding: '14px', background: '#faf9f7', borderRadius: 10, textAlign: 'center' }}>
